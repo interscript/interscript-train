@@ -155,7 +155,108 @@ is a chain check only.
   `interscript-models/scripts/eval_thai_tone.py` (sha256
   `8ccfa38aae37e0c9091712c6aa56125ff5b30763c9989fdbd9ae40718f64a62e`).
 
-## Execution result
+## Execution result (2026-12-31) — GATE PASS (narrow)
 
-PENDING — to be appended after the run. Do not edit the pre-registered
-sections above after the full launch.
+All pre-registered preconditions held; the arm ran in one a100-large 4h
+window. The sections above are unchanged from pre-registration commit
+`c886c94`.
+
+**Data prep** — job `6b3655e68ed4b5948fa0c6e2` (cpu-basic, COMPLETED,
+13s). `pythainlp 5.3.5`, `engine=dict`, marker `|` (0x7C); clean-split
+source sha256 `dfd748b7…` verified; kept rows 92,669 / 1,223 / 3,210,
+0 unloadable rows dropped; round-trip exact on every row; 0 rows over
+the 256-byte cap (max marked input bytes: train 101, dev 94, test 125).
+
+| split | rows | rows w/ boundary | boundaries | syllables | gold `.`+1 | gold pure-tone tokens | derived sha256 |
+|---|---|---|---|---|---|---|---|
+| train | 92,669 | 75,427 | 129,989 | 222,658 | 199,393 | 195,584 | `80237742402afd666a3935ff89d3b079fca5d3cfc959ae5ec39901141143d6eb` |
+| dev | 1,223 | 1,157 | 2,567 | 3,790 | 5,549 | 5,173 | `bc4516390c4964b3d3b54b261f5aafcbc00d64a9dd9c3ff2705dd3aafa2e007d` |
+| test (clean) | 3,210 | 2,800 | 4,145 | 7,355 | 7,621 | 7,344 | `fd08ada89435d686bec4cdfff0d16a517bdf3142781afe26c22c4b3d8014c3cc` |
+
+Aggregate diagnostics only (no text): generated syllable count equals
+gold `.`-count+1 on 60,254 train / 603 dev / 2,326 test rows (generated
+more: 22,849 / 245 / 521; fewer: 9,566 / 375 / 363); on test the
+generated syllable total (7,355) matches the gold pure-tone-token total
+(7,344) to 11. 25 test rows carry internal whitespace (transformed and
+round-trip exact like all others). Manifest:
+`isx-training:/run-wo20u-thai-syllable-4ep/data-manifest.json`.
+
+**Fixture smoke** — PASS. Job `6b365bca8ed4b5948fa0d578` (l4x1,
+COMPLETED, 47m15s): `oepoch-0` saved, `eval-verdict.json` and
+`tone-verdict.json` written into `run-wo20u-thai-syllable-4ep/fixture/`
+(fixture PER 3.7559 / tone 0.8005 / 0.7180 — meaningless values, chain
+check only). Harness note: the first fixture job
+`6b3656238ed4b5948fa0c72e` (45m timeout) was canceled at the timeout
+margin — the 400-row fixture checkpoint emits long outputs, so the two
+full-clean-split decode passes did not fit 45m on l4x1; the identical
+fixture command was relaunched with `--timeout 3h` and the trainer
+resumed with `[resume] from oepoch-0` (0 epochs to run) before both
+eval harnesses ran. Harness timing only; no arm or gate change.
+
+**Full run** — job `6b36685c96fdc27e8a63e50d` (a100-large, 4h timeout,
+COMPLETED, 2h17m50s, no resume window needed). Trainer log:
+`[data] train=92669 dev=1223`; 92,672 updates (23,168 batches/epoch ×
+4). Epoch checkpoints `oepoch-0..3` saved to
+`isx-training:/run-wo20u-thai-syllable-4ep/`; dev CER (marked dev
+split): 0.5329, 0.5290, 0.5316, **0.5273** (best at `oepoch-3`).
+
+**Eval** — job `6b3688df8ed4b5948fa11645` (a100-large, COMPLETED,
+24m23s). `eval_thai_lex.py` UNCHANGED:
+`E_CKPT=run-wo20u-thai-syllable-4ep`,
+`E_DATA=run-wo20u-thai-syllable-4ep/test-syllable`, latest
+`oepoch-3`, single-row greedy on the 3,210-row marked clean split
+(derived from clean source sha `dfd748b7…`; targets byte-identical).
+
+| model | run dir | backbone | epochs | updates | final dev CER | clean-split PER | string CER | token errors | gate (< 0.1929) |
+|---|---|---|---|---|---|---|---|---|---|
+| syllable-marked | `run-wo20u-thai-syllable-4ep` | byt5-small | 4 | 92,672 | 0.5273 | **0.1903** | 0.1652 | 6,266 / 32,923 | **PASS** (−0.26pp) |
+| shipped reference | `run-080-thai-lex-v6a` | byt5-small | 4 | 92,668 | — | 0.1929 | 0.1679 | 6,350 / 32,923 | baseline |
+| WO20u Arm A | `run-wo20u-thai-base-4ep` | byt5-base | 4 | 92,672 | 0.5355 | 0.1934 | 0.1682 | 6,366 / 32,923 | FAIL |
+| WO20u Arm B | `run-wo20u-thai-small-8ep` | byt5-small | 8 | 185,344 | 0.5403 | 0.2047 | 0.1808 | 6,739 / 32,923 | FAIL |
+
+**Gate verdict: PASS** — clean-split phoneme-token PER **0.1903 <
+0.1929** (strictly better than shipped `tha-phonemic-1.0`). Delta:
+−0.0026 absolute (−0.26pp; 84 fewer token errors; −1.35% relative).
+The probe also beats both WO20u failed arms.
+
+**Secondary tone metric** (WO82 `skeleton_aligned_tone_accuracy_v1`,
+via `eval_thai_syllable_tone.py` = same decode protocol + `score_pairs`
+imported unchanged from `eval_thai_tone.py` sha
+`8ccfa38a…`; verdict `tone-verdict.json`):
+
+| metric | probe | shipped reference | delta |
+|---|---|---|---|
+| tone accuracy (all aligned pairs) | **0.9757** (20,920 / 21,440; 520 errors) | 0.9769 (20,933 / 21,429; 496 errors) | −0.0012 |
+| tone accuracy (gold-toned pairs) | **0.9365** (5,691 / 6,077; 386 errors) | 0.9379 (5,674 / 6,050; 376 errors) | −0.0014 |
+| missing / wrong / spurious tones | 156 / 230 / 134 | 151 / 225 / 120 | — |
+| aligned base pairs / subs / ins / del | 21,440 / 1,247 / 797 / 2,892 | 21,429 / 1,258 / 866 / 2,892 | — |
+| predicted tokens (base + `.` + mixed + tone) | 30,355 = 19,793 + 3,690 + 1 + 6,871 | 30,439 = 19,850 + 3,703 + 0 + 6,886 | — |
+
+Tone accuracy is slightly lower (−0.12pp all aligned, −0.14pp
+gold-toned) — recorded as a secondary, non-gating observation: the PER
+gain comes with a small tone-reproduction cost on aligned bases.
+
+**Attribution / disposition.** Input-side syllable-boundary conditioning
+is a positive but narrow lever on the Thai lexicon lane under the v6a
+small-4ep protocol: PER 19.03% vs 19.29% shipped reference (and 19.34%
+WO20u base-4ep / 20.47% small-8ep). PASS => the marked-input v6a recipe
+is staged as a lexicon-lane candidate for owner inspection; release and
+version remain an owner decision. `tha-phonemic-1.0` remains the shipped
+reference until then.
+
+**Provenance.** Run dir
+`isx-training:/run-wo20u-thai-syllable-4ep/` holds the scripts and
+artifacts of record: `train_thai_lexicon_hf.py` (sha256 `3829e8a2…`,
+unchanged), `eval_thai_lex.py` (sha256 `b6b601bd…`, unchanged),
+`eval_thai_tone.py` (sha256 `8ccfa38a…`, unchanged),
+`make_syllable_corpus.py` (`419fafea…`), `make_syllable_fixture.py`
+(`8b76e550…`), `eval_thai_syllable_tone.py` (`8d579a63…`),
+`data-manifest.json`, `eval-verdict.json` (PER verdict),
+`tone-verdict.json`, `orchestrator-state.json`, plus `oepoch-0..3/`,
+`test-syllable/`, `fixture/`. Jobs: data prep
+`6b3655e68ed4b5948fa0c6e2`; fixture canceled
+`6b3656238ed4b5948fa0c72e`, fixture chain
+`6b365bca8ed4b5948fa0d578`; train `6b36685c96fdc27e8a63e50d`; eval
+`6b3688df8ed4b5948fa11645`. Env pins torch 2.5.1 / transformers 4.46.3
+(the v6a environment). No corpus text in logs, PRs, issues, or docs;
+no LLM teachers; no RL.
